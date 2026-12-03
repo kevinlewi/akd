@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1 (December 2, 2026)
+* Hardened history and lookup proof verification to reject proofs whose version exceeds the epoch
+  in which it was inserted
+* Fixed CI breakage from Rust 1.100 (rustfmt formatting and coverage report generation)
+
 ## 0.13.0 (August 12, 2026)
 * Fixed an append-only bypass where batch node insertion in auditor mode could silently drop a
   committed value
