@@ -2,7 +2,6 @@
 .vs
 
 debug/
-coverage/
 
 .vscode/**
 !.vscode/launch.json
@@ -17,7 +16,6 @@ Cargo.lock
 **/target
 
 **/*.log
-**/*.profraw
 
 .idea/**
 *.iml
