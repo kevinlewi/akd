@@ -12,6 +12,8 @@
 * Fixed building `akd_core` with `nostd` for targets without `std` (thanks to mvanhorn for #506)
 * Fixed clippy lint introduced by Rust 1.101 (thanks to MaazAli for #507)
 * Removed code coverage reporting and the `xtask` crate
+* Updated to Rust edition 2024. The minimum supported Rust version is now 1.88 for `akd` and 1.85
+  for `akd_core`, declared via `rust-version` (thanks to dillongeorge for #472)
 
 ## 0.13.1 (December 17, 2026)
 * Hardened history and lookup proof verification to reject proofs whose version exceeds the epoch

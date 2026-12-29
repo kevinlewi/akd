@@ -180,7 +180,9 @@ pub fn get_marker_versions(
 // function will panic.
 fn find_max_index_in_skiplist(input: u64) -> usize {
     if input < MARKER_VERSION_SKIPLIST[0] {
-        panic!("find_max_index_in_skiplist called with input less than smallest element of MARKER_VERSION_SKIPLIST");
+        panic!(
+            "find_max_index_in_skiplist called with input less than smallest element of MARKER_VERSION_SKIPLIST"
+        );
     }
     let mut i = 0;
     while i < MARKER_VERSION_SKIPLIST.len() {

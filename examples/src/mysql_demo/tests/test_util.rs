@@ -7,18 +7,18 @@
 
 extern crate thread_id;
 
+use akd::Directory;
+use akd::HistoryParams;
 use akd::append_only_zks::AzksParallelismConfig;
 use akd::configuration::Configuration;
 use akd::ecvrf::VRFKeyStorage;
 use akd::storage::{Database, StorageManager};
-use akd::Directory;
-use akd::HistoryParams;
 use akd::{AkdLabel, AkdValue};
-use log::{info, Level, Metadata, Record};
+use log::{Level, Metadata, Record, info};
 use once_cell::sync::OnceCell;
+use rand::Rng;
 use rand::distr::Alphanumeric;
 use rand::seq::IteratorRandom;
-use rand::Rng;
 use std::fs::File;
 use std::io;
 use std::io::Write;

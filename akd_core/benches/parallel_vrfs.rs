@@ -9,12 +9,12 @@
 
 extern crate criterion;
 use self::criterion::*;
+use akd_core::VersionFreshness;
 use akd_core::configuration::NamedConfiguration;
 use akd_core::ecvrf::{VRFExpandedPrivateKey, VRFPublicKey};
-use akd_core::VersionFreshness;
-use akd_core::{ecvrf::VRFKeyStorage, AkdLabel, AkdValue};
-use rand::distr::Alphanumeric;
+use akd_core::{AkdLabel, AkdValue, ecvrf::VRFKeyStorage};
 use rand::Rng;
+use rand::distr::Alphanumeric;
 
 macro_rules! bench_config {
     ( $x:ident ) => {

@@ -27,7 +27,7 @@ akd = "0.13.1"
 
 ### Minimum Supported Rust Version
 
-Rust **1.51** or higher.
+Rust **1.88** or higher (**1.85** for `akd_core`).
 
 Top-Level Directory Organization
 --------------------------------

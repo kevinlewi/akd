@@ -15,17 +15,18 @@
 //! using only public APIs.
 
 use akd_core::{
+    AzksElement, HistoryProof, VersionFreshness,
     configuration::Configuration,
     ecvrf::{Proof, VRFKeyStorage, VRFPublicKey},
     hash::Digest,
     verify::{
-        verify_membership_for_tests_only, verify_nonmembership_for_tests_only, VerificationError,
+        VerificationError, verify_membership_for_tests_only, verify_nonmembership_for_tests_only,
     },
-    AzksElement, HistoryProof, VersionFreshness,
 };
 
 use crate::{
-    append_only_zks::{AzksParallelismConfig, InsertMode, DEFAULT_AZKS_KEY},
+    AkdLabel, AkdValue, Azks, HistoryParams, HistoryVerificationParams,
+    append_only_zks::{AzksParallelismConfig, DEFAULT_AZKS_KEY, InsertMode},
     client::{key_history_verify, lookup_verify},
     directory::Directory,
     ecvrf::HardCodedAkdVRF,
@@ -35,7 +36,7 @@ use crate::{
         memory::AsyncInMemoryDatabase,
         types::{DbRecord, ValueState},
     },
-    test_config, AkdLabel, AkdValue, Azks, HistoryParams, HistoryVerificationParams,
+    test_config,
 };
 
 type TestDirectory<TC> = Directory<TC, AsyncInMemoryDatabase, HardCodedAkdVRF>;

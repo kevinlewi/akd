@@ -9,29 +9,29 @@
 //! to manage interactions with the data layer to optimize things like caching and
 //! transaction management
 
+use crate::AkdLabel;
+use crate::AkdValue;
 use crate::log::debug;
 #[cfg(feature = "runtime_metrics")]
 use crate::log::info;
+use crate::storage::Database;
+use crate::storage::DbSetState;
+use crate::storage::Storable;
+use crate::storage::StorageError;
 use crate::storage::cache::TimedCache;
 use crate::storage::transaction::Transaction;
 use crate::storage::types::DbRecord;
 use crate::storage::types::KeyData;
 use crate::storage::types::ValueState;
-use crate::storage::Database;
-use crate::storage::DbSetState;
-use crate::storage::Storable;
-use crate::storage::StorageError;
-use crate::AkdLabel;
-use crate::AkdValue;
 
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::slice;
+use std::sync::Arc;
 #[cfg(feature = "runtime_metrics")]
 use std::sync::atomic::AtomicU64;
 #[cfg(feature = "runtime_metrics")]
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use std::time::Duration;
 
 use super::types::ValueStateRetrievalFlag;
@@ -321,17 +321,17 @@ impl<Db: Database> StorageManager<Db> {
     pub async fn get_from_cache_only<St: Storable>(&self, id: &St::StorageKey) -> Option<DbRecord> {
         // we're in a transaction, meaning the object _might_ be newer and therefore we should try and read if from the transaction
         // log instead of the raw storage layer
-        if self.is_transaction_active() {
-            if let Some(result) = self.transaction.get::<St>(id) {
-                return Some(result);
-            }
+        if self.is_transaction_active()
+            && let Some(result) = self.transaction.get::<St>(id)
+        {
+            return Some(result);
         }
 
         // check for a cache hit
-        if let Some(cache) = &self.cache {
-            if let Some(result) = cache.hit_test::<St>(id).await {
-                return Some(result);
-            }
+        if let Some(cache) = &self.cache
+            && let Some(result) = cache.hit_test::<St>(id).await
+        {
+            return Some(result);
         }
 
         None
@@ -384,12 +384,12 @@ impl<Db: Database> StorageManager<Db> {
             }
 
             // check if item is cached
-            if let Some(cache) = &self.cache {
-                if let Some(result) = cache.hit_test::<St>(id).await {
-                    records.push(result);
-                    key_set.remove(id);
-                    continue;
-                }
+            if let Some(cache) = &self.cache
+                && let Some(result) = cache.hit_test::<St>(id).await
+            {
+                records.push(result);
+                key_set.remove(id);
+                continue;
             }
         }
 
@@ -465,20 +465,20 @@ impl<Db: Database> StorageManager<Db> {
         // in the event we are in a transaction, there may be an updated object in the
         // transactional storage. Therefore we should update the db retrieved value if
         // we can with what's in the transaction log
-        if self.is_transaction_active() {
-            if let Some(transaction_value) = self.transaction.get_user_state(username, flag) {
-                if let Some(db_value) = &maybe_db_state {
-                    if let Some(record) = Self::compare_db_and_transaction_records(
-                        db_value.epoch,
-                        transaction_value,
-                        flag,
-                    ) {
-                        return Ok(record);
-                    }
-                } else {
-                    // no db record, but there is a transaction record so use that
-                    return Ok(transaction_value);
+        if self.is_transaction_active()
+            && let Some(transaction_value) = self.transaction.get_user_state(username, flag)
+        {
+            if let Some(db_value) = &maybe_db_state {
+                if let Some(record) = Self::compare_db_and_transaction_records(
+                    db_value.epoch,
+                    transaction_value,
+                    flag,
+                ) {
+                    return Ok(record);
                 }
+            } else {
+                // no db record, but there is a transaction record so use that
+                return Ok(transaction_value);
             }
         }
 

@@ -10,11 +10,11 @@ extern crate criterion;
 
 mod common;
 
+use akd::NamedConfiguration;
 use akd::append_only_zks::{AzksParallelismConfig, InsertMode};
 use akd::auditor;
 use akd::storage::manager::StorageManager;
 use akd::storage::memory::AsyncInMemoryDatabase;
-use akd::NamedConfiguration;
 use akd::{Azks, AzksElement, AzksValue, NodeLabel};
 use criterion::{BatchSize, Criterion};
 use rand::rngs::StdRng;

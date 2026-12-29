@@ -10,18 +10,18 @@
 use crate::errors::StorageError;
 #[cfg(feature = "runtime_metrics")]
 use crate::log::info;
+use crate::storage::Storable;
 use crate::storage::types::DbRecord;
 use crate::storage::types::ValueState;
 use crate::storage::types::ValueStateRetrievalFlag;
-use crate::storage::Storable;
 
 use dashmap::DashMap;
 use std::collections::HashMap;
 use std::slice;
+use std::sync::Arc;
 #[cfg(feature = "runtime_metrics")]
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 
 /// Represents an in-memory transaction, keeping a mutable state
 /// of the changes. When you "commit" this transaction, you return the
@@ -188,15 +188,15 @@ impl Transaction {
         }
 
         for pair in self.mods.iter() {
-            if let DbRecord::ValueState(value_state) = pair.value() {
-                if set.contains(&value_state.username) {
-                    if results.contains_key(&value_state.username) {
-                        if let Some(item) = results.get_mut(&value_state.username) {
-                            item.push(value_state.clone())
-                        }
-                    } else {
-                        results.insert(value_state.username.clone(), vec![value_state.clone()]);
+            if let DbRecord::ValueState(value_state) = pair.value()
+                && set.contains(&value_state.username)
+            {
+                if results.contains_key(&value_state.username) {
+                    if let Some(item) = results.get_mut(&value_state.username) {
+                        item.push(value_state.clone())
                     }
+                } else {
+                    results.insert(value_state.username.clone(), vec![value_state.clone()]);
                 }
             }
         }
@@ -285,7 +285,7 @@ mod tests {
     use crate::tree_node::*;
     use crate::utils::byte_arr_from_u64;
     use crate::{AkdLabel, AkdValue, AzksValue};
-    use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+    use rand::{SeedableRng, rngs::StdRng, seq::SliceRandom};
 
     #[test]
     fn test_commit_order() -> Result<(), StorageError> {

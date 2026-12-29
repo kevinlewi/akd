@@ -18,14 +18,14 @@ use akd::directory::Directory;
 use akd::storage::types::DbRecord;
 use akd::storage::{StorageManager, StorageUtil};
 use akd::{AkdLabel, AkdValue, DomainLabel, NamedConfiguration};
-use rand::rngs::StdRng;
 use rand::Rng;
 use rand::SeedableRng;
+use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
 
 use crate::fixture_generator::parser::Args;
-use crate::fixture_generator::writer::yaml::YamlWriter;
 use crate::fixture_generator::writer::Writer;
+use crate::fixture_generator::writer::yaml::YamlWriter;
 
 /// Directory state comprises all database records at a particular epoch.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,14 +75,16 @@ pub(crate) async fn generate<TC: NamedConfiguration, L: DomainLabel>(args: &Args
 
     // args assertions
     assert!(args.max_updates >= args.min_updates);
-    assert!(args
-        .capture_states
-        .as_ref()
-        .is_none_or(|states| states.iter().max().unwrap() <= &args.epochs));
-    assert!(args
-        .capture_deltas
-        .as_ref()
-        .is_none_or(|deltas| deltas.iter().max().unwrap() <= &args.epochs));
+    assert!(
+        args.capture_states
+            .as_ref()
+            .is_none_or(|states| states.iter().max().unwrap() <= &args.epochs)
+    );
+    assert!(
+        args.capture_deltas
+            .as_ref()
+            .is_none_or(|deltas| deltas.iter().max().unwrap() <= &args.epochs)
+    );
 
     // process users
     let mut user_map = HashMap::new();
@@ -159,41 +161,41 @@ pub(crate) async fn generate<TC: NamedConfiguration, L: DomainLabel>(args: &Args
         }
 
         // write delta if required
-        if let Some(ref deltas) = args.capture_deltas {
-            if deltas.contains(&epoch) {
-                let comment = format!("{DELTA_COMMENT} {epoch}");
-                let delta = Delta {
-                    epoch,
-                    updates: updates.clone(),
-                };
-                writer.write_line();
-                writer.write_comment(&comment);
-                writer.write_object(delta);
-            }
+        if let Some(ref deltas) = args.capture_deltas
+            && deltas.contains(&epoch)
+        {
+            let comment = format!("{DELTA_COMMENT} {epoch}");
+            let delta = Delta {
+                epoch,
+                updates: updates.clone(),
+            };
+            writer.write_line();
+            writer.write_comment(&comment);
+            writer.write_object(delta);
         }
 
         // perform publish
         akd.publish(updates.clone()).await.unwrap();
 
         // write state if required
-        if let Some(ref states) = args.capture_states {
-            if states.contains(&epoch) {
-                let comment = format!("{STATE_COMMENT} {epoch}");
+        if let Some(ref states) = args.capture_states
+            && states.contains(&epoch)
+        {
+            let comment = format!("{STATE_COMMENT} {epoch}");
 
-                // Sort the records by label to make the output deterministic.
-                let mut records = storage_manager
-                    .get_db()
-                    .batch_get_all_direct()
-                    .await
-                    .unwrap();
-                records.sort();
+            // Sort the records by label to make the output deterministic.
+            let mut records = storage_manager
+                .get_db()
+                .batch_get_all_direct()
+                .await
+                .unwrap();
+            records.sort();
 
-                let state = State { epoch, records };
+            let state = State { epoch, records };
 
-                writer.write_line();
-                writer.write_comment(&comment);
-                writer.write_object(state);
-            }
+            writer.write_line();
+            writer.write_comment(&comment);
+            writer.write_object(state);
         }
     }
 

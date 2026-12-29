@@ -7,13 +7,13 @@
 
 //! Code for an auditor of a authenticated key directory
 
-use akd_core::configuration::Configuration;
 use akd_core::AzksElement;
+use akd_core::configuration::Configuration;
 
 use crate::AzksValue;
 use crate::{
+    AppendOnlyProof, Digest, LEAF_LEN, NodeLabel, PrefixOrdering, SingleAppendOnlyProof,
     errors::{AkdError, AuditorError, AzksError},
-    AppendOnlyProof, Digest, NodeLabel, PrefixOrdering, SingleAppendOnlyProof, LEAF_LEN,
 };
 
 /// Verifies an audit proof, given start and end hashes for a merkle patricia tree.
@@ -191,8 +191,8 @@ mod tests {
     // valid append-only proof. `audit_verify` must now reject the transition.
     test_config!(test_auditor_rejects_prefix_collision_value_rewrite);
     #[allow(non_snake_case)]
-    async fn test_auditor_rejects_prefix_collision_value_rewrite<TC: Configuration>(
-    ) -> Result<(), AkdError> {
+    async fn test_auditor_rejects_prefix_collision_value_rewrite<TC: Configuration>()
+    -> Result<(), AkdError> {
         const AUDIT_EPOCH: u64 = 2;
         const START_EPOCH: u64 = AUDIT_EPOCH - 1;
 

@@ -7,19 +7,19 @@
 
 //! Test utilities of storage layers implementing the storage primatives for AKD
 
+use crate::NodeLabel;
 use crate::errors::StorageError;
-use crate::storage::types::*;
 use crate::storage::Database;
 use crate::storage::StorageManager;
+use crate::storage::types::*;
 use crate::tree_node::*;
 use crate::utils::byte_arr_from_u64;
-use crate::NodeLabel;
 use crate::{AkdLabel, AkdValue};
 
-use akd_core::hash::EMPTY_DIGEST;
 use akd_core::AzksValue;
-use rand::distr::Alphanumeric;
+use akd_core::hash::EMPTY_DIGEST;
 use rand::Rng;
+use rand::distr::Alphanumeric;
 use std::time::{Duration, Instant};
 
 type Azks = crate::append_only_zks::Azks;
@@ -196,11 +196,11 @@ async fn test_batch_get_items<Ns: Database>(storage: &Ns) {
                 let initial_record = data
                     .iter()
                     .find(|&x| {
-                        if let DbRecord::ValueState(value_state) = &x {
-                            if let DbRecord::ValueState(retrieved_state) = &result {
-                                return value_state.username == retrieved_state.username
-                                    && value_state.epoch == retrieved_state.epoch;
-                            }
+                        if let DbRecord::ValueState(value_state) = &x
+                            && let DbRecord::ValueState(retrieved_state) = &result
+                        {
+                            return value_state.username == retrieved_state.username
+                                && value_state.epoch == retrieved_state.epoch;
                         }
                         false
                     })
@@ -237,7 +237,7 @@ async fn test_batch_get_items<Ns: Database>(storage: &Ns) {
                     .find(|&x| {
                         if let DbRecord::ValueState(value_state) = &x {
                             return value_state.username == result.0
-                                && value_state.version == result.1 .0;
+                                && value_state.version == result.1.0;
                         }
                         false
                     })
@@ -251,7 +251,7 @@ async fn test_batch_get_items<Ns: Database>(storage: &Ns) {
                     });
 
                 // assert it matches what was given matches what was retrieved
-                assert_eq!(Some(result.1 .0), initial_record);
+                assert_eq!(Some(result.1.0), initial_record);
             }
         }
     }
@@ -278,7 +278,7 @@ async fn test_batch_get_items<Ns: Database>(storage: &Ns) {
                     .find(|&x| {
                         if let DbRecord::ValueState(value_state) = &x {
                             return value_state.username == result.0
-                                && value_state.version == result.1 .0;
+                                && value_state.version == result.1.0;
                         }
                         false
                     })
@@ -291,7 +291,7 @@ async fn test_batch_get_items<Ns: Database>(storage: &Ns) {
                         }
                     });
                 // assert it matches what was given matches what was retrieved
-                assert_eq!(Some(result.1 .0), initial_record);
+                assert_eq!(Some(result.1.0), initial_record);
             }
         }
     }
