@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+* `audit_verify` no longer requires a Tokio runtime (e.g. on `wasm32`), and is about 5x cheaper in
+  processor time; verification is now single-threaded (thanks to MaazAli for #510)
+* Sped up VRF verification using variable-time scalar multiplication on public inputs (thanks to
+  MaazAli for #509)
+* History proof generation now preloads exactly the nodes the proof reads, avoiding single node
+  reads (thanks to MaazAli for #508)
+* Documented how a client can check the history of its own key over time, and recommended history
+  proofs with `MostRecent(1)` for checking a label's current value (thanks to MaazAli for #511)
+* Fixed building `akd_core` with `nostd` for targets without `std` (thanks to mvanhorn for #506)
+* Fixed clippy lint introduced by Rust 1.101 (thanks to MaazAli for #507)
+* Removed code coverage reporting and the `xtask` crate
+
 ## 0.13.1 (December 17, 2026)
 * Hardened history and lookup proof verification to reject proofs whose version exceeds the epoch
   in which it was inserted
