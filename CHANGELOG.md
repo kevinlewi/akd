@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 (December 29, 2026)
 * `audit_verify` no longer requires a Tokio runtime (e.g. on `wasm32`), and is about 5x cheaper in
   processor time; verification is now single-threaded (thanks to MaazAli for #510)
 * Sped up VRF verification using variable-time scalar multiplication on public inputs (thanks to

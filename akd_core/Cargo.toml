@@ -1,6 +1,6 @@
 [package]
 name = "akd_core"
-version = "0.13.1"
+version = "0.14.0"
 authors = ["akd contributors"]
 description = "Core utilities for the akd crate"
 license = "MIT OR Apache-2.0"
