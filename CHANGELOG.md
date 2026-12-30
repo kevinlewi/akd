@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+* Security: hardened decoding of untrusted input: serde-deserialized node labels must be at most 256 bits,
+  VRF proofs with a non-canonical scalar or point encoding are rejected, and serde-deserialized VRF
+  public keys are validated the same way as `VRFPublicKey::try_from` (rejecting small-order keys).
+  A VRF proof whose gamma fails to decode now returns `VrfError::Verification` instead of
+  `VrfError::PublicKey`
+
 ## 0.14.0 (December 30, 2026)
 * Security: fixed non-membership proof verification accepting a prefix that isn't the longest one,
   which let a malicious server hide key updates in history proofs and pass off stale values in

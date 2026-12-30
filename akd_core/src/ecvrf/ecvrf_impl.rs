@@ -72,7 +72,26 @@ impl core::ops::Deref for VRFPrivateKey {
     feature = "serde_serialization",
     derive(serde::Deserialize, serde::Serialize)
 )]
+#[cfg_attr(
+    feature = "serde_serialization",
+    serde(try_from = "UncheckedVRFPublicKey")
+)]
 pub struct VRFPublicKey(ed25519_PublicKey);
+
+/// Unvalidated serde representation of [VRFPublicKey], with the same format.
+#[cfg(feature = "serde_serialization")]
+#[derive(serde::Deserialize)]
+#[serde(rename = "VRFPublicKey")]
+struct UncheckedVRFPublicKey(ed25519_PublicKey);
+
+#[cfg(feature = "serde_serialization")]
+impl TryFrom<UncheckedVRFPublicKey> for VRFPublicKey {
+    type Error = VrfError;
+
+    fn try_from(input: UncheckedVRFPublicKey) -> Result<Self, Self::Error> {
+        VRFPublicKey::try_from(input.0.as_bytes().as_slice())
+    }
+}
 
 impl core::ops::Deref for VRFPublicKey {
     type Target = ed25519_PublicKey;
@@ -350,22 +369,32 @@ impl TryFrom<&[u8]> for Proof {
         let mut s_buf = [0u8; 32];
         s_buf.copy_from_slice(&bytes[48..]);
 
-        let pk_point = match CompressedEdwardsY::from_slice(&bytes[..32])
+        let gamma = match CompressedEdwardsY::from_slice(&bytes[..32])
             .expect("Byte string should be of length 32, but it is not")
             .decompress()
         {
             Some(pt) => pt,
             None => {
-                return Err(VrfError::PublicKey(
-                    "Failed to decompress public key into Edwards Point".to_string(),
+                return Err(VrfError::Verification(
+                    "Failed to decompress gamma into Edwards Point".to_string(),
                 ));
             }
         };
 
+        // RFC 9381 requires rejecting non-canonical encodings of gamma and s (s >= L)
+        if gamma.compress().as_bytes()[..] != bytes[..32] {
+            return Err(VrfError::Verification(
+                "Proof point gamma is not canonically encoded".to_string(),
+            ));
+        }
+        let s: Option<ed25519_Scalar> = ed25519_Scalar::from_canonical_bytes(s_buf).into();
+        let s =
+            s.ok_or_else(|| VrfError::Verification("Proof scalar s is not canonical".to_string()))?;
+
         Ok(Proof {
-            gamma: pk_point,
+            gamma,
             c: ed25519_Scalar::from_bytes_mod_order(c_buf),
-            s: ed25519_Scalar::from_bytes_mod_order(s_buf),
+            s,
         })
     }
 }

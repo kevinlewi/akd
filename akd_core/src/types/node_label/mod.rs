@@ -28,19 +28,44 @@ mod tests;
     feature = "serde_serialization",
     derive(serde::Serialize, serde::Deserialize)
 )]
+#[cfg_attr(
+    feature = "serde_serialization",
+    serde(try_from = "UncheckedNodeLabel")
+)]
 pub struct NodeLabel {
     #[cfg_attr(
         feature = "serde_serialization",
         serde(serialize_with = "bytes_serialize_hex")
     )]
-    #[cfg_attr(
-        feature = "serde_serialization",
-        serde(deserialize_with = "bytes_deserialize_hex")
-    )]
     /// Stores a binary string as a 32-byte array of `u8`s
     pub label_val: [u8; 32],
     /// len keeps track of how long the binary string is in bits
     pub label_len: u32,
+}
+
+/// Unvalidated serde representation of [NodeLabel], with the same format.
+#[cfg(feature = "serde_serialization")]
+#[derive(serde::Deserialize)]
+#[serde(rename = "NodeLabel")]
+struct UncheckedNodeLabel {
+    #[serde(deserialize_with = "bytes_deserialize_hex")]
+    label_val: [u8; 32],
+    label_len: u32,
+}
+
+#[cfg(feature = "serde_serialization")]
+impl TryFrom<UncheckedNodeLabel> for NodeLabel {
+    type Error = String;
+
+    fn try_from(input: UncheckedNodeLabel) -> Result<Self, Self::Error> {
+        if input.label_len > 256 {
+            return Err(format!(
+                "Label length is too long, should be at most 256: {}",
+                input.label_len
+            ));
+        }
+        Ok(Self::new(input.label_val, input.label_len))
+    }
 }
 
 impl SizeOf for NodeLabel {
@@ -92,7 +117,8 @@ impl NodeLabel {
 
     /// Outputs whether or not self is a prefix of the other [NodeLabel]
     pub fn is_prefix_of(&self, other: &Self) -> bool {
-        if self.label_len > other.label_len {
+        // Valid labels are at most 256 bits
+        if self.label_len > other.label_len || self.label_len > 256 {
             return false;
         }
         (0..self.label_len).all(|i| self.get_bit_at(i) == other.get_bit_at(i))
@@ -106,11 +132,8 @@ impl NodeLabel {
             return empty_label;
         }
 
-        let shorter_len = if self.label_len < other.label_len {
-            self.label_len
-        } else {
-            other.label_len
-        };
+        // Valid labels are at most 256 bits
+        let shorter_len = self.label_len.min(other.label_len).min(256);
 
         let mut prefix_len = 0;
         while prefix_len < shorter_len
@@ -119,6 +142,10 @@ impl NodeLabel {
             prefix_len += 1;
         }
 
+        if prefix_len == 256 {
+            // Same as get_prefix for valid labels, but caps overlong ones at 256 bits
+            return Self::new(self.label_val, 256);
+        }
         self.get_prefix(prefix_len)
     }
 

@@ -495,3 +495,28 @@ fn test_get_prefix_ordering_with_invalid_bits() {
         PrefixOrdering::WithZero
     );
 }
+
+#[cfg(feature = "serde_serialization")]
+#[test]
+fn test_serde_label_len() {
+    let label = random_label();
+    let bytes = bincode::serialize(&label).unwrap();
+    assert_eq!(label, bincode::deserialize::<NodeLabel>(&bytes).unwrap());
+
+    // label_len > 256 is rejected, as with protobuf
+    let long = NodeLabel::new(label.label_val, 257);
+    let bytes = bincode::serialize(&long).unwrap();
+    assert!(bincode::deserialize::<NodeLabel>(&bytes).is_err());
+}
+
+// Labels longer than 256 bits don't make the bit loops run past 256 bits
+test_config_sync!(test_overlong_labels);
+fn test_overlong_labels<TC: Configuration>() {
+    let label = random_label();
+    let long = NodeLabel::new(label.label_val, u32::MAX);
+    assert!(!long.is_prefix_of(&long));
+    assert!(label.is_prefix_of(&long));
+    assert_eq!(long.get_longest_common_prefix::<TC>(long), label);
+    assert_eq!(label.get_longest_common_prefix::<TC>(long), label);
+    assert_eq!(long.get_longest_common_prefix::<TC>(label), label);
+}

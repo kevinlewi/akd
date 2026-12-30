@@ -381,3 +381,60 @@ fn test_tryfrom_vrf_proof() {
     let bytes = [0u8; PROOF_LENGTH - 1];
     assert!(Proof::try_from(&bytes[..]).is_err());
 }
+
+#[test]
+fn test_tryfrom_vrf_proof_rejects_non_canonical_s() {
+    // The group order L, little-endian
+    const L: [u8; 32] = [
+        0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde,
+        0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
+    ];
+    for tv in TESTVECTORS.iter() {
+        let mut bytes = hex::decode(tv.pi).unwrap();
+        assert!(Proof::try_from(&bytes[..]).is_ok());
+
+        // Replace s with s + L, which is equal mod L
+        let mut carry = 0u16;
+        for (b, l) in bytes[48..].iter_mut().zip(L.iter()) {
+            let sum = *b as u16 + *l as u16 + carry;
+            *b = sum as u8;
+            carry = sum >> 8;
+        }
+        assert_eq!(carry, 0);
+        assert!(Proof::try_from(&bytes[..]).is_err());
+    }
+}
+
+#[test]
+fn test_tryfrom_vrf_proof_rejects_non_canonical_gamma() {
+    let mut bytes = hex::decode(TESTVECTORS[0].pi).unwrap();
+    assert!(Proof::try_from(&bytes[..]).is_ok());
+
+    // y = p + 1 (p = 2^255 - 19) and y = 1 with the sign bit set both decode to the identity
+    let mut y = [0xffu8; 32];
+    y[0] = 0xee;
+    y[31] = 0x7f;
+    let mut neg_zero = [0u8; 32];
+    neg_zero[0] = 1;
+    neg_zero[31] = 0x80;
+    for gamma in [y, neg_zero] {
+        assert!(CompressedEdwardsY(gamma).decompress().is_some());
+        bytes[..32].copy_from_slice(&gamma);
+        assert!(Proof::try_from(&bytes[..]).is_err());
+    }
+}
+
+#[cfg(feature = "serde_serialization")]
+#[test]
+fn test_deserialize_vrf_public_key() {
+    let pk = from_string!(VRFPublicKey, TESTVECTORS[0].PK);
+    let bytes = serialize(&pk).unwrap();
+    assert_eq!(bytes, serialize(&*pk).unwrap());
+    assert_eq!(pk, bincode::deserialize::<VRFPublicKey>(&bytes).unwrap());
+
+    // A small-order key is rejected, as with TryFrom
+    let small = ed25519_PublicKey::from_bytes(&EIGHT_TORSION[1].compress().to_bytes()).unwrap();
+    assert!(VRFPublicKey::try_from(small.as_bytes().as_slice()).is_err());
+    let bytes = serialize(&small).unwrap();
+    assert!(bincode::deserialize::<VRFPublicKey>(&bytes).is_err());
+}
