@@ -2322,6 +2322,42 @@ mod tests {
         Ok(())
     }
 
+    // A membership proof must end at the root, so a proof without siblings
+    // proves only the root.
+    test_config!(test_membership_proof_must_end_at_root);
+    async fn test_membership_proof_must_end_at_root<TC: Configuration>() -> Result<(), AkdError> {
+        let mut rng = StdRng::seed_from_u64(42);
+        let elements = gen_random_elements(10, &mut rng);
+        let db = StorageManager::new_no_cache(AsyncInMemoryDatabase::new());
+        let mut azks = Azks::new::<TC, _>(&db).await?;
+        azks.batch_insert_nodes::<TC, _>(
+            &db,
+            elements.clone(),
+            InsertMode::Directory,
+            AzksParallelismConfig::disabled(),
+        )
+        .await?;
+        let root_hash = azks.get_root_hash::<TC, _>(&db).await?;
+        let root_proof = azks
+            .get_membership_proof::<TC, _>(&db, NodeLabel::root())
+            .await?;
+        verify_membership_for_tests_only::<TC>(root_hash, &root_proof)?;
+
+        for element in elements {
+            let proof = MembershipProof {
+                label: element.label,
+                hash_val: root_proof.hash_val,
+                sibling_proofs: vec![],
+            };
+            assert!(
+                verify_membership_for_tests_only::<TC>(root_hash, &proof).is_err(),
+                "a proof without siblings verified for {}",
+                element.label
+            );
+        }
+        Ok(())
+    }
+
     test_config!(test_append_only_proof_very_tiny);
     async fn test_append_only_proof_very_tiny<TC: Configuration>() -> Result<(), AkdError> {
         let database = AsyncInMemoryDatabase::new();
