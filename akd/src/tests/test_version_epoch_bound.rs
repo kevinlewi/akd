@@ -76,6 +76,17 @@ fn is_version_epoch_bound_error(err: &VerificationError) -> bool {
     )
 }
 
+/// Substring of the errors returned by the update-epoch-to-current-epoch bound
+const CURRENT_EPOCH_BOUND_ERROR: &str = "exceeds the current epoch";
+
+fn is_current_epoch_bound_error(err: &VerificationError) -> bool {
+    matches!(
+        err,
+        VerificationError::HistoryProof(msg) | VerificationError::LookupProof(msg)
+            if msg.contains(CURRENT_EPOCH_BOUND_ERROR)
+    )
+}
+
 async fn publish_other_until<TC: Configuration>(
     akd: &TestDirectory<TC>,
     target_epoch: u64,
@@ -526,10 +537,14 @@ async fn test_accepts_version_equal_to_update_epoch<TC: Configuration>() -> Resu
 
         // Raising any update's epoch by one (which keeps version <= epoch, and
         // keeps update epochs non-increasing since updates are in consecutive
-        // epochs) breaks membership verification.
+        // epochs) breaks membership verification. The latest update is in the
+        // current epoch, so raising it is instead rejected by the current
+        // epoch bound.
         for i in 0..history.update_proofs.len() {
             let mut raised = history.clone();
             raised.update_proofs[i].epoch += 1;
+            let exceeds_current_epoch = raised.update_proofs[i].epoch > epoch_hash.epoch();
+            assert_eq!(i == 0, exceeds_current_epoch);
             let err = key_history_verify::<TC>(
                 vrf_pk.as_bytes(),
                 epoch_hash.hash(),
@@ -539,10 +554,17 @@ async fn test_accepts_version_equal_to_update_epoch<TC: Configuration>() -> Resu
                 HistoryVerificationParams::Default { history_params },
             )
             .expect_err("Raising the update epoch should break membership verification");
-            assert!(
-                matches!(err, VerificationError::MembershipProof(_)),
-                "Unexpected error: {err}"
-            );
+            if exceeds_current_epoch {
+                assert!(
+                    is_current_epoch_bound_error(&err),
+                    "Unexpected error: {err}"
+                );
+            } else {
+                assert!(
+                    matches!(err, VerificationError::MembershipProof(_)),
+                    "Unexpected error: {err}"
+                );
+            }
         }
 
         // Lowering the latest update's epoch below its version is rejected by
@@ -575,6 +597,8 @@ async fn test_accepts_version_equal_to_update_epoch<TC: Configuration>() -> Resu
         lookup.clone(),
     )?;
 
+    // The lookup's update is in the current epoch, so raising it is rejected
+    // by the current epoch bound.
     let mut raised = lookup.clone();
     raised.epoch += 1;
     let err = lookup_verify::<TC>(
@@ -584,9 +608,9 @@ async fn test_accepts_version_equal_to_update_epoch<TC: Configuration>() -> Resu
         target.clone(),
         raised,
     )
-    .expect_err("Raising the lookup epoch should break membership verification");
+    .expect_err("Raising the lookup epoch beyond the current epoch should not verify");
     assert!(
-        matches!(err, VerificationError::MembershipProof(_)),
+        is_current_epoch_bound_error(&err),
         "Unexpected error: {err}"
     );
 

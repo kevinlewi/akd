@@ -43,6 +43,16 @@ pub(crate) fn verify_membership<TC: Configuration>(
     let mut curr_label = proof.label;
 
     for sibling_proof in proof.sibling_proofs.iter().rev() {
+        // The parent's label must be a strict prefix of the current label, with the
+        // next bit of the current label matching the claimed direction.
+        if Direction::try_from(sibling_proof.label.get_prefix_ordering(curr_label)).ok()
+            != Some(sibling_proof.direction)
+        {
+            return Err(VerificationError::MembershipProof(format!(
+                "Membership proof for label {:?} has a sibling proof inconsistent with its path",
+                proof.label
+            )));
+        }
         let sibling = sibling_proof.siblings[0];
         let (left_val, left_label, right_val, right_label) = match sibling_proof.direction {
             Direction::Left => (
@@ -282,4 +292,157 @@ pub(crate) fn verify_nonexistence<TC: Configuration>(
     )?;
     verify_nonmembership::<TC>(root_hash, nonmembership_proof)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AzksElement, SiblingProof, test_config_sync};
+    #[cfg(feature = "nostd")]
+    use alloc::vec;
+
+    // A full-length label whose first bit is 0, and a sibling whose first bit is 1
+    fn leaf_label() -> NodeLabel {
+        NodeLabel::new([0x2au8; 32], 256)
+    }
+
+    fn sibling() -> AzksElement {
+        AzksElement {
+            label: NodeLabel::new([0xd5u8; 32], 256),
+            value: AzksValue([7u8; 32]),
+        }
+    }
+
+    fn leaf_val() -> AzksValue {
+        AzksValue([3u8; 32])
+    }
+
+    /// Builds a single-step membership proof for `leaf_label()` and the root hash
+    /// that it hashes to, with the leaf placed in `direction` below `parent`.
+    fn single_step_proof<TC: Configuration>(
+        parent: NodeLabel,
+        direction: Direction,
+    ) -> (Digest, MembershipProof) {
+        let (label, val, sib) = (leaf_label(), leaf_val(), sibling());
+        let root_val = match direction {
+            Direction::Left => TC::compute_parent_hash_from_children(
+                &val,
+                &label.value::<TC>(),
+                &sib.value,
+                &sib.label.value::<TC>(),
+            ),
+            Direction::Right => TC::compute_parent_hash_from_children(
+                &sib.value,
+                &sib.label.value::<TC>(),
+                &val,
+                &label.value::<TC>(),
+            ),
+        };
+        let proof = MembershipProof {
+            label,
+            hash_val: val,
+            sibling_proofs: vec![SiblingProof {
+                label: parent,
+                siblings: [sib],
+                direction,
+            }],
+        };
+        (TC::compute_root_hash_from_val(&root_val), proof)
+    }
+
+    test_config_sync!(test_verify_membership_accepts_consistent_path);
+    fn test_verify_membership_accepts_consistent_path<TC: Configuration>() {
+        let (root_hash, proof) = single_step_proof::<TC>(NodeLabel::root(), Direction::Left);
+        assert_eq!(Ok(()), verify_membership::<TC>(root_hash, &proof));
+
+        // The root itself has a membership proof with no siblings
+        let root_proof = MembershipProof {
+            label: NodeLabel::root(),
+            hash_val: leaf_val(),
+            sibling_proofs: vec![],
+        };
+        let root_hash = TC::compute_root_hash_from_val(&leaf_val());
+        assert_eq!(Ok(()), verify_membership::<TC>(root_hash, &root_proof));
+    }
+
+    test_config_sync!(test_verify_membership_rejects_zero_siblings_for_non_root);
+    fn test_verify_membership_rejects_zero_siblings_for_non_root<TC: Configuration>() {
+        let proof = MembershipProof {
+            label: leaf_label(),
+            hash_val: leaf_val(),
+            sibling_proofs: vec![],
+        };
+        let root_hash = TC::compute_root_hash_from_val(&leaf_val());
+        assert!(matches!(
+            verify_membership::<TC>(root_hash, &proof),
+            Err(VerificationError::MembershipProof(_))
+        ));
+    }
+
+    test_config_sync!(test_verify_membership_rejects_wrong_direction);
+    fn test_verify_membership_rejects_wrong_direction<TC: Configuration>() {
+        // The leaf label starts with a 0 bit, so it must be the left child of the root
+        let (root_hash, proof) = single_step_proof::<TC>(NodeLabel::root(), Direction::Right);
+        assert!(matches!(
+            verify_membership::<TC>(root_hash, &proof),
+            Err(VerificationError::MembershipProof(_))
+        ));
+    }
+
+    test_config_sync!(test_verify_membership_rejects_parent_not_prefix);
+    fn test_verify_membership_rejects_parent_not_prefix<TC: Configuration>() {
+        // Two-step path from the root whose middle node is not a prefix of the leaf
+        // label. The hashes are consistent and the path ends at the root, so only
+        // the prefix check rejects it.
+        let (label, val, sib) = (leaf_label(), leaf_val(), sibling());
+        // "01" is a left child of the root, but the leaf label starts with "00"
+        let middle = NodeLabel::new([0x40u8; 32], 2);
+        let top_sibling = AzksElement {
+            label: NodeLabel::new([0xffu8; 32], 256),
+            value: AzksValue([9u8; 32]),
+        };
+        let middle_val = TC::compute_parent_hash_from_children(
+            &val,
+            &label.value::<TC>(),
+            &sib.value,
+            &sib.label.value::<TC>(),
+        );
+        let root_val = TC::compute_parent_hash_from_children(
+            &middle_val,
+            &middle.value::<TC>(),
+            &top_sibling.value,
+            &top_sibling.label.value::<TC>(),
+        );
+        let proof = MembershipProof {
+            label,
+            hash_val: val,
+            sibling_proofs: vec![
+                SiblingProof {
+                    label: NodeLabel::root(),
+                    siblings: [top_sibling],
+                    direction: Direction::Left,
+                },
+                SiblingProof {
+                    label: middle,
+                    siblings: [sib],
+                    direction: Direction::Left,
+                },
+            ],
+        };
+        assert!(matches!(
+            verify_membership::<TC>(TC::compute_root_hash_from_val(&root_val), &proof),
+            Err(VerificationError::MembershipProof(_))
+        ));
+    }
+
+    test_config_sync!(test_verify_membership_rejects_path_not_ending_at_root);
+    fn test_verify_membership_rejects_path_not_ending_at_root<TC: Configuration>() {
+        // A consistent parent which is not the root
+        let parent = leaf_label().get_prefix(1);
+        let (root_hash, proof) = single_step_proof::<TC>(parent, Direction::Left);
+        assert!(matches!(
+            verify_membership::<TC>(root_hash, &proof),
+            Err(VerificationError::MembershipProof(_))
+        ));
+    }
 }

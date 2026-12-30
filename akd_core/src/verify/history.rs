@@ -208,6 +208,19 @@ pub fn key_history_verify<TC: Configuration>(
     let (past_marker_versions, future_marker_versions) =
         verify_with_history_params(current_epoch, &akd_label, &proof, params)?;
 
+    // A leaf cannot have been inserted after the current epoch. Update epochs are
+    // checked to be non-increasing below, so it suffices to check the most recent.
+    if let Some(latest) = proof
+        .update_proofs
+        .first()
+        .filter(|latest| latest.epoch > current_epoch)
+    {
+        return Err(VerificationError::HistoryProof(format!(
+            "Update proof epoch {} exceeds the current epoch {}",
+            latest.epoch, current_epoch
+        )));
+    }
+
     // Verify all individual update proofs
     let mut maybe_previous_update_epoch = None;
     for update_proof in proof.update_proofs.into_iter() {

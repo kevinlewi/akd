@@ -45,6 +45,15 @@ pub fn lookup_verify<TC: Configuration>(
         )));
     }
 
+    // A leaf cannot have been inserted after the current epoch.
+    if proof.epoch > current_epoch {
+        return Err(VerificationError::LookupProof(alloc::format!(
+            "Proof epoch {} exceeds the current epoch {}",
+            proof.epoch,
+            current_epoch
+        )));
+    }
+
     verify_existence_with_val::<TC>(
         vrf_public_key,
         root_hash,
