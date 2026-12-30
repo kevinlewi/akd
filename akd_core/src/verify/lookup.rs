@@ -58,7 +58,15 @@ pub fn lookup_verify<TC: Configuration>(
         &proof.existence_proof,
     )?;
 
-    let marker_version = 1 << crate::utils::get_marker_version_log2(proof.version);
+    // The marker is the largest power of two that is at most the version. Versions start at 1,
+    // so a proof for version 0 has none.
+    let marker_version = 1
+        << proof.version.checked_ilog2().ok_or_else(|| {
+            VerificationError::LookupProof(alloc::format!(
+                "Proof version {} must be at least 1",
+                proof.version
+            ))
+        })?;
     verify_existence::<TC>(
         vrf_public_key,
         root_hash,

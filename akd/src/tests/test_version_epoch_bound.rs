@@ -607,3 +607,87 @@ async fn test_accepts_version_equal_to_update_epoch<TC: Configuration>() -> Resu
 
     Ok(())
 }
+
+// A lookup proof for version 0 must be rejected without panicking. Versions start at 1, so an
+// honest directory never inserts version 0, but a malicious one can.
+test_config!(test_lookup_rejects_version_zero);
+async fn test_lookup_rejects_version_zero<TC: Configuration>() -> Result<(), AkdError> {
+    let db = StorageManager::new_no_cache(AsyncInMemoryDatabase::new());
+    let vrf = HardCodedAkdVRF {};
+    let vrf_pk = vrf.get_vrf_public_key().await?;
+    let mut azks = Azks::new::<TC, _>(&db).await?;
+
+    let label = AkdLabel::from(TARGET);
+    let value = AkdValue::from("value");
+    let commitment_key = TC::hash(&vrf.retrieve().await?);
+    let vrf_proof = vrf
+        .get_label_proof::<TC>(&label, VersionFreshness::Fresh, 0)
+        .await?;
+    let node_label = vrf.get_node_label_from_vrf_proof(vrf_proof).await;
+    azks.batch_insert_nodes::<TC, _>(
+        &db,
+        vec![AzksElement {
+            label: node_label,
+            value: TC::compute_fresh_azks_value(&commitment_key, &node_label, 0, &value),
+        }],
+        InsertMode::Directory,
+        AzksParallelismConfig::disabled(),
+    )
+    .await?;
+    let root_hash = azks.get_root_hash::<TC, _>(&db).await?;
+
+    let existence_proof = azks.get_membership_proof::<TC, _>(&db, node_label).await?;
+    let stale_vrf_proof = vrf
+        .get_label_proof::<TC>(&label, VersionFreshness::Stale, 0)
+        .await?;
+    let stale_label = vrf.get_node_label_from_vrf_proof(stale_vrf_proof).await;
+    let proof = akd_core::LookupProof {
+        epoch: 1,
+        value: value.clone(),
+        version: 0,
+        existence_vrf_proof: vrf_proof.to_bytes().to_vec(),
+        existence_proof: existence_proof.clone(),
+        marker_vrf_proof: vrf_proof.to_bytes().to_vec(),
+        marker_proof: existence_proof,
+        freshness_vrf_proof: stale_vrf_proof.to_bytes().to_vec(),
+        freshness_proof: azks
+            .get_non_membership_proof::<TC, _>(&db, stale_label)
+            .await?,
+        commitment_nonce: TC::get_commitment_nonce(&commitment_key, &node_label, 0, &value)
+            .to_vec(),
+    };
+
+    let result = lookup_verify::<TC>(vrf_pk.as_bytes(), root_hash, 1, label, proof);
+    assert!(
+        matches!(result, Err(VerificationError::LookupProof(_))),
+        "a lookup proof for version 0 must be rejected, got {result:?}"
+    );
+    Ok(())
+}
+
+// Consecutive versions must not overflow, even for proofs that fail other checks.
+test_config!(test_history_rejects_version_overflow);
+async fn test_history_rejects_version_overflow<TC: Configuration>() -> Result<(), AkdError> {
+    let db = StorageManager::new_no_cache(AsyncInMemoryDatabase::new());
+    let akd =
+        TestDirectory::<TC>::new(db, HardCodedAkdVRF {}, AzksParallelismConfig::default()).await?;
+    publish_honest_target_history(&akd).await?;
+    let vrf_pk = akd.get_public_key().await?;
+    let (mut proof, epoch_hash) = akd
+        .key_history(&AkdLabel::from(TARGET), HistoryParams::MostRecent(2))
+        .await?;
+    proof.update_proofs[1].version = u64::MAX;
+
+    let result = key_history_verify::<TC>(
+        vrf_pk.as_bytes(),
+        epoch_hash.hash(),
+        epoch_hash.epoch(),
+        AkdLabel::from(TARGET),
+        proof,
+        HistoryVerificationParams::Default {
+            history_params: HistoryParams::MostRecent(2),
+        },
+    );
+    assert!(result.is_err(), "got {result:?}");
+    Ok(())
+}
